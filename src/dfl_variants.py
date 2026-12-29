@@ -12,7 +12,7 @@ from sklearn.covariance import LedoitWolf
 from backtest_baselines import compute_metrics
 from decision_focused import fit_forecast
 from portfolio import (
-    COST_RATE, LOOKBACK, load_data, optimize, ridge_forecasts, run_backtest,
+    COST_RATE, DATA, LOOKBACK, load_data, optimize, ridge_forecasts, run_backtest,
 )
 
 
@@ -26,10 +26,10 @@ VARIANTS = {
 
 
 @lru_cache(maxsize=1)
-def inputs():
-    data = load_data()
+def inputs(data_dir=DATA, start=DFL["start_date"]):
+    data = load_data(data_dir, start)
     returns, features, targets, signal_pos, exec_pos, signals, _ = data
-    start = pd.Timestamp(DFL["start_date"])
+    start = pd.Timestamp(start)
     valid = [i for i in signals if returns.index[exec_pos[i]] >= start]
 
     covariance = np.full((len(features), returns.shape[1], returns.shape[1]), np.nan)
@@ -47,14 +47,14 @@ def inputs():
 
 
 def fit(job):
-    name, i = job
-    data, _, covariance, signal_growth, execution_growth = inputs()
+    settings, i, period = job
+    data, _, covariance, signal_growth, execution_growth = inputs(*period)
     prediction, diagnostics, _ = fit_forecast(
         data[1], data[2], i, PTO["window"], PTO["alpha"], covariance,
-        signal_growth, execution_growth, PTO["gamma"], VARIANTS[name]["penalty"],
-        DFL["regularization"], VARIANTS[name]["max_iterations"],
+        signal_growth, execution_growth, PTO["gamma"], settings["penalty"],
+        DFL["regularization"], settings["max_iterations"],
     )
-    return name, i, prediction, diagnostics["converged"]
+    return i, prediction, diagnostics["converged"]
 
 
 def main():
@@ -63,12 +63,15 @@ def main():
     ridge = ridge_forecasts(features, targets, valid, PTO["alpha"], PTO["window"])
 
     with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
-        fits = list(pool.map(fit, [(name, i) for i in valid for name in VARIANTS]))
+        fits = {
+            name: list(pool.map(fit, [(settings, i, ()) for i in valid]))
+            for name, settings in VARIANTS.items()
+        }
 
     rows = []
     for name, settings in VARIANTS.items():
-        selected = [f for f in fits if f[0] == name]
-        dfl = {i: prediction for _, i, prediction, _ in selected}
+        selected = fits[name]
+        dfl = {i: prediction for i, prediction, _ in selected}
         for model, forecasts in (("ridge", ridge), ("dfl", dfl)):
             performance, _ = run_backtest(
                 returns, signal_pos, exec_pos, signals,
@@ -85,7 +88,7 @@ def main():
                 "annual_return": metrics["annual_return"],
                 "sharpe": metrics["sharpe_rf0"],
                 "traded_after_entry": performance["turnover"].sum() - 1,
-                "converged_fits": sum(f[3] for f in selected) if model == "dfl" else np.nan,
+                "converged_fits": sum(f[2] for f in selected) if model == "dfl" else np.nan,
                 "fits": len(selected) if model == "dfl" else np.nan,
             })
 

@@ -210,10 +210,10 @@ def fit_forecast(
         },
     )
 
-    # An improved solution may be accepted even at the iteration limit.
+    # Any finite solution that lowers the loss is kept, even if the solver
+    # stopped at the iteration limit or during a line search.
     accepted = bool(
-        result.status in (0, 1)
-        and np.isfinite(result.fun)
+        np.isfinite(result.fun)
         and np.isfinite(result.x).all()
         and result.fun <= initial_loss
     )

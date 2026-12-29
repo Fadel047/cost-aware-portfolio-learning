@@ -14,7 +14,7 @@ COST_RATE = 0.001
 LOOKBACK = 756
 
 
-def load_data(data_dir=DATA):
+def load_data(data_dir=DATA, first_trade="2018-01-01"):
     returns = pd.read_csv(data_dir / "daily_returns.csv", index_col="Date", parse_dates=True)
     if (returns.empty or returns.isna().any().any()
             or not returns.index.is_monotonic_increasing
@@ -45,7 +45,7 @@ def load_data(data_dir=DATA):
     signal_pos = returns.index.get_indexer(month_ends)
     signals = [i for i in range(len(month_ends) - 1)
                if exec_pos[i] < len(returns)
-               and returns.index[exec_pos[i]] >= pd.Timestamp("2018-01-01")]
+               and returns.index[exec_pos[i]] >= pd.Timestamp(first_trade)]
 
     if not signals or not np.isfinite(features[signals]).all():
         raise ValueError("Missing features or insufficient history")

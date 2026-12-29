@@ -54,8 +54,9 @@ terminated because objective changes became small, rather than because
 the gradient met the stopping threshold.
 
 One fit is numerically fragile: it was accepted in the reported run but
-failed in a later rerun and fell back to Ridge. The reported metrics were
-unchanged to four decimals.
+stopped during a line search in a later rerun. Any solution that lowers the
+training loss is now kept. Reruns give a DFL Sharpe of 0.2021 instead of
+0.2023.
 
 ## Historical block validation
 
@@ -81,7 +82,7 @@ In the weakest block, DFL reduced mean net return by approximately
 25.3 bps and increased the variance penalty by approximately 32.1 bps.
 The deterioration therefore involved both return and estimated risk.
 
-## Why the learned portfolios fail
+## Why the learned portfolios fail in 2022–2026
 
 These checks were run after the main results were known, on the same
 2022–2026 period. They explain the outcome; they are not new
@@ -134,17 +135,54 @@ later Sharpe ratios is 0.10, and 2.6% of them beat equal weight.
 Sharpe gap between DFL and Ridge is -0.23 to 0.01. Between inverse volatility
 and Ridge it is 0.01 to 0.81.
 
+## Earlier-period test, 2012–2017
+
+The seven ETFs all exist since November 2004, which leaves years on which
+neither DFL nor the selected settings had ever been evaluated. The rules were
+fixed before the run: same code and settings, one run, result reported
+whatever it is. The test covers January 3, 2012 to November 30, 2017.
+
+| Strategy | Annualized return | Sharpe, rf = 0 | Maximum drawdown |
+|---|---:|---:|---:|
+| Equal weight | 8.97% | 0.917 | -14.63% |
+| Inverse volatility | 7.49% | 0.979 | -11.36% |
+| Minimum variance | 5.09% | 1.212 | -5.83% |
+| Ridge PTO | 5.55% | 1.204 | -6.00% |
+| Linear DFL | 10.04% | 1.471 | -6.57% |
+
+**The ranking reverses.** DFL has the highest Sharpe and return. Its Sharpe
+gap with equal weight is 0.55, with a 95% interval of 0.11 to 1.03.
+
+**It is not evidence that DFL beats Ridge.** That gap is 0.27, with an interval
+of -0.24 to 0.77. When the first purchase is delayed by up to 30 months and all
+versions are compared from July 2014, DFL beats Ridge for 5 of 11 dates. Both
+beat equal weight for all 11.
+
+**The portfolio explains more than the learning objective.** DFL traded only
+0.42 times the portfolio value after entry. It bought about 40% QQQ and 60% IEF
+in January 2012 and mostly held them. Technology stocks then rose strongly,
+while bonds cushioned equity losses. In 2022 bonds fell with equities, and the
+same kind of portfolio became a weakness.
+
+This test has limits. The settings were selected on later data, the benchmarks
+had already been run from 2013 and an untuned Ridge prototype from 2016, and
+the start-date check was added after seeing the result.
+
 ## Interpretation
 
 This implementation demonstrates that the model can improve its historical
 decision objective. It does not demonstrate that those improvements
 generalize reliably.
 
-The checks point to weak input signals as the main constraint: monthly returns
-of these ETFs are hard to predict from past prices, whatever the model. A
+The two periods show that the learned portfolios depend mainly on the market
+regime: they are concentrated in bonds and rarely rebalanced, which helped in
+2012–2017 and hurt in 2022–2026.
+
+In 2022–2026, the checks point to weak input signals: monthly returns of these
+ETFs were hard to predict from past prices, whatever the model. A
 decision-focused objective cannot create information that the features lack.
 Numerical convergence and the trading penalty affect the portfolios but do not
-explain the gap with simple benchmarks. Regularization, features and the
+explain the 2022–2026 gap with simple benchmarks. Regularization, features and the
 return–variance objective were not tested separately.
 
 ## Limitations
@@ -160,19 +198,18 @@ return–variance objective were not tested separately.
   absolute traded notional. Market impact and taxes are excluded.
 - The learning objective is a return–variance trade-off, not Sharpe.
 - Four validation blocks are insufficient for strong statistical claims.
-- The robustness checks reuse the 2022–2026 period and a single history that
-  includes an unusual bond sell-off.
+- The robustness checks reuse the 2022–2026 period. With the earlier test, the
+  study still covers only two market regimes.
 
 ## Conclusion
 
-The current linear DFL prototype does not establish an advantage over
-Ridge PTO or simple allocation benchmarks.
+The current linear DFL prototype does not establish a reliable advantage over
+Ridge PTO in either period. Against simple benchmarks, the answer depends on
+the regime: it leads in 2012–2017 and trails in 2022–2026.
 
 Its historical training improvements are not consistently retained in
-validation, and its exploratory full-period Sharpe is lower than Ridge,
-equal weight and inverse volatility. The experiment is retained as a
-negative result rather than followed by further parameter searches aimed
-at improving already observed outcomes.
+validation. The experiment is reported as it stands rather than followed by
+further parameter searches aimed at improving already observed outcomes.
 
 This conclusion applies to this implementation, asset universe and
 evaluation protocol. It does not establish that decision-focused learning
@@ -193,6 +230,7 @@ python src/validate_dfl.py
 python src/diagnose_dfl.py
 python src/robustness.py
 python src/dfl_variants.py
+python src/holdout.py
 ```
 
 The reported results use prices downloaded through November 6, 2026. A new
