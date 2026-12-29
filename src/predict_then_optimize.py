@@ -11,15 +11,14 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from backtest_baselines import compute_metrics, compute_weights
+from portfolio import LOOKBACK, run_orders
 
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT / "results"
 
 TRAIN_MONTHS = 60
-LOOKBACK = 756
 RISK_AVERSION = 10.0
-COST_RATE = 0.001
 
 STRATEGIES = [
     "equal_weight",
@@ -192,62 +191,16 @@ def build_targets(returns):
     return orders, pd.DataFrame(forecast_rows), pd.DataFrame(weight_rows)
 
 
-def run_backtest(returns, orders):
-    positions = {name: None for name in STRATEGIES}
-    navs = {name: 1.0 for name in STRATEGIES}
-    records = {name: [] for name in STRATEGIES}
-
-    first_date = min(orders)
-
-    for date, row in returns.loc[first_date:].iterrows():
-        asset_returns = row.to_numpy()
-        today_orders = orders.get(date)
-
-        for name in STRATEGIES:
-            previous = positions[name]
-
-            if previous is None:
-                gross_return = 0.0
-                pre_trade = None
-            else:
-                gross_return = float(previous @ asset_returns)
-                pre_trade = (
-                    previous * (1 + asset_returns)
-                    / (1 + gross_return)
-                )
-
-            turnover = 0.0
-
-            if today_orders is not None:
-                target = today_orders[name]
-
-                turnover = (
-                    1.0 if pre_trade is None
-                    else float(np.abs(target - pre_trade).sum())
-                )
-
-                positions[name] = target
-            else:
-                positions[name] = pre_trade
-
-            cost = COST_RATE * turnover
-            net_return = (1 + gross_return) * (1 - cost) - 1
-
-            navs[name] *= 1 + net_return
-
-            records[name].append((
-                date,
-                net_return,
-                navs[name],
-                turnover,
-                cost,
-            ))
-
-    columns = ["Date", "net_return", "nav", "turnover", "cost_rate"]
+def run_strategies(returns, orders):
+    positions = {date: returns.index.get_loc(date) for date in orders}
 
     return {
-        name: pd.DataFrame(rows, columns=columns).set_index("Date")
-        for name, rows in records.items()
+        name: run_orders(
+            returns,
+            {positions[date]: weights[name] for date, weights in orders.items()},
+            name,
+        )[0]
+        for name in STRATEGIES
     }
 
 
@@ -256,7 +209,7 @@ def main():
 
     returns = load_returns()
     orders, forecasts, weights = build_targets(returns)
-    performance = run_backtest(returns, orders)
+    performance = run_strategies(returns, orders)
 
     summary = pd.DataFrame({
         name: compute_metrics(df)

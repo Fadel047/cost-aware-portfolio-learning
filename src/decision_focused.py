@@ -38,7 +38,7 @@ def decision_jacobian(
     weights, covariance, gamma, penalty,
     previous, design, previous_jacobian,
 ):
-    # Différentiation des conditions KKT à ensemble actif fixé.
+    # Differentiate the KKT conditions, holding the active set fixed.
     free = np.flatnonzero(
         (weights > 1e-6) & (weights < 1 - 1e-6)
     )
@@ -210,7 +210,7 @@ def fit_forecast(
         },
     )
 
-    # Une amélioration à la limite d'itérations peut être acceptée.
+    # An improved solution may be accepted even at the iteration limit.
     accepted = bool(
         result.status in (0, 1)
         and np.isfinite(result.fun)

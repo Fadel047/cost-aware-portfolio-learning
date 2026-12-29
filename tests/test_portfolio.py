@@ -46,6 +46,19 @@ class PortfolioTests(unittest.TestCase):
             self.assertTrue((weights >= 0).all())
         self.assertLess(np.abs(penalized-previous).sum(), np.abs(plain-previous).sum())
 
+    def test_known_orders_trade_at_the_given_close(self):
+        returns = pd.DataFrame(
+            [[0.0, 0.0], [0.1, 0.0], [0.2, 0.0], [0.0, 0.1]],
+            index=pd.bdate_range('2020-01-01', periods=4), columns=['a', 'b'],
+        )
+        orders = {1: np.array([0.5, 0.5]), 2: np.array([0.0, 1.0])}
+        performance, weights = portfolio.run_orders(returns, orders, 'test', cost_rate=0.001)
+        drifted = np.array([0.6, 0.5]) / 1.1
+        turnover = np.abs(np.array([0.0, 1.0]) - drifted).sum()
+        expected = [-0.001, 1.1 * (1 - 0.001 * turnover) - 1, 0.1]
+        np.testing.assert_allclose(performance['net_return'], expected)
+        self.assertEqual(list(weights['Date']), list(returns.index[[1, 2]]))
+
     def test_initial_cost_is_in_drawdown(self):
         performance = pd.DataFrame({
             'net_return': [-0.001, 0.0], 'nav': [0.999, 0.999],

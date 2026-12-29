@@ -169,10 +169,10 @@ def main():
 
     print(results.round(3).to_string(index=False))
     print(
-        f"\nDFL supérieur au Ridge : {(gains > 0).sum()}/{len(gains)}"
-        f"\nGain moyen : {gains.mean():.3f} bps"
-        f"\nGain médian : {gains.median():.3f} bps"
-        f"\nPire bloc : {gains.min():.3f} bps"
+        f"\nDFL better than Ridge: {(gains > 0).sum()}/{len(gains)}"
+        f"\nMean gain: {gains.mean():.3f} bps"
+        f"\nMedian gain: {gains.median():.3f} bps"
+        f"\nWorst block: {gains.min():.3f} bps"
     )
 
     output = ROOT / "results/dfl_validation_blocks.csv"

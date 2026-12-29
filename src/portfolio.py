@@ -153,3 +153,17 @@ def run_backtest(returns, signal_pos, exec_pos, signals, target, strategy,
         "Date", "net_return", "nav", "turnover", "cost_rate"
     ]).set_index("Date")
     return performance, pd.DataFrame(allocations)
+
+def run_orders(returns, orders, strategy, cost_rate=COST_RATE):
+    """Backtest target weights that are already known for each trade position.
+
+    `orders` maps a row position in `returns` to the weights bought at that
+    close. The weights do not depend on the drifted portfolio, so the signal
+    position is only a placeholder one day before each trade.
+    """
+    trade_pos = np.array(sorted(orders))
+    return run_backtest(
+        returns, trade_pos - 1, trade_pos, range(len(trade_pos)),
+        lambda i, previous: orders[trade_pos[i]],
+        strategy, returns.index[trade_pos[0]], cost_rate=cost_rate,
+    )

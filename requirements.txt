@@ -1,6 +1,6 @@
-numpy==2.3.5
-pandas==2.2.3
-scipy==1.17.0
-scikit-learn==1.8.0
-matplotlib==3.10.8
-yfinance
+numpy==2.5.4
+pandas==3.1.1
+scipy==1.18.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+yfinance==1.8.0

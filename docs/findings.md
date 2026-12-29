@@ -29,8 +29,8 @@ the highest annualized return. Neither learned strategy outperformed these
 benchmarks.
 
 DFL produced a slightly smaller maximum drawdown than Ridge, but its return
-and Sharpe were lower. Their similar traded notional suggests that the
-performance gap cannot be explained by greater trading activity alone.
+and Sharpe were lower. Their traded notional is similar and, as shown below,
+almost entirely due to the initial purchase.
 
 ## Forecasting and learning diagnostics
 
@@ -51,8 +51,11 @@ because they satisfied the training-loss acceptance criterion.
 Increasing the limit to 100 iterations on three selected windows improved
 the objective, but the improvement was small in two cases. All three
 terminated because objective changes became small, rather than because
-the gradient met the stopping threshold. These checks do not establish
-that the numerical optimization problem is fully resolved.
+the gradient met the stopping threshold.
+
+One fit is numerically fragile: it was accepted in the reported run but
+failed in a later rerun and fell back to Ridge. The reported metrics were
+unchanged to four decimals.
 
 ## Historical block validation
 
@@ -78,16 +81,71 @@ In the weakest block, DFL reduced mean net return by approximately
 25.3 bps and increased the variance penalty by approximately 32.1 bps.
 The deterioration therefore involved both return and estimated risk.
 
+## Why the learned portfolios fail
+
+These checks were run after the main results were known, on the same
+2022–2026 period. They explain the outcome; they are not new
+out-of-sample evidence.
+
+**The portfolios barely trade.** After the initial purchase, DFL traded only
+0.25 times the portfolio value in almost five years, against 1.41 for equal
+weight. The trading penalty selected on 2018–2021 (0.03) is 30 times the
+actual cost rate (0.001), so the optimizer mostly holds what it already owns.
+
+**The starting date matters.** With this penalty, changing only the first
+purchase date moves the average IEF weight of the Ridge portfolio between
+22% and 68% after August 2023. DFL entered 2022 with 82% in IEF, just before
+bonds fell.
+
+**Letting the models trade does not help enough.**
+
+| Setting | Ridge Sharpe | DFL Sharpe | DFL fits converged |
+|---|---:|---:|---:|
+| Reported run | 0.311 | 0.202 | 36 of 59 |
+| Up to 200 iterations | 0.311 | 0.204 | 58 of 59 |
+| Penalty equal to the actual cost, up to 60 iterations | 0.355 | 0.112 | 49 of 59 |
+
+Incomplete convergence therefore does not explain the DFL result. When DFL is
+free to trade, it trades about 20 times the portfolio value and does worse.
+
+**Other forecasting models do not solve the problem.** Each model below uses
+the same features, training windows and optimizer, with fixed settings.
+
+| Forecast | MSE / zero-forecast MSE | Rank IC | Sharpe, selected penalty | Sharpe, actual-cost penalty |
+|---|---:|---:|---:|---:|
+| Historical mean per ETF | 0.997 | 0.069 | 0.443 | 0.775 |
+| OLS | 1.126 | -0.054 | 0.269 | 0.140 |
+| Ridge | 1.062 | -0.032 | 0.311 | 0.355 |
+| Lasso (cross-validated) | 1.009 | -0.133 | 0.339 | 0.088 |
+| Random forest | 1.160 | -0.037 | 0.275 | 0.430 |
+| Gradient boosting | 1.330 | 0.017 | 0.176 | 0.643 |
+| Support vector regression | 1.077 | 0.048 | 0.380 | 0.626 |
+
+Every trained model forecasts worse than predicting zero, and none beats
+equal weight (0.669). The only forecast that does, in one of its two settings,
+is the historical mean, which uses no predictive signal. It is the best of 14
+results on a known period, so it is not evidence of an edge.
+
+**Validation did not identify good settings.** All 1,260 Ridge configurations
+were rerun on 2022–2026. The rank correlation between their validation and
+later Sharpe ratios is 0.10, and 2.6% of them beat equal weight.
+
+**Differences are uncertain.** In a block bootstrap, the 95% interval for the
+Sharpe gap between DFL and Ridge is -0.23 to 0.01. Between inverse volatility
+and Ridge it is 0.01 to 0.81.
+
 ## Interpretation
 
 This implementation demonstrates that the model can improve its historical
 decision objective. It does not demonstrate that those improvements
 generalize reliably.
 
-The results are consistent with unstable generalization and sensitivity
-to market conditions. They do not isolate a single cause: weak input
-signals, model specification, regularization, objective choice and numerical
-optimization may all contribute.
+The checks point to weak input signals as the main constraint: monthly returns
+of these ETFs are hard to predict from past prices, whatever the model. A
+decision-focused objective cannot create information that the features lack.
+Numerical convergence and the trading penalty affect the portfolios but do not
+explain the gap with simple benchmarks. Regularization, features and the
+return–variance objective were not tested separately.
 
 ## Limitations
 
@@ -102,7 +160,8 @@ optimization may all contribute.
   absolute traded notional. Market impact and taxes are excluded.
 - The learning objective is a return–variance trade-off, not Sharpe.
 - Four validation blocks are insufficient for strong statistical claims.
-- Numerical convergence remains a limitation of the prototype.
+- The robustness checks reuse the 2022–2026 period and a single history that
+  includes an unusual bond sell-off.
 
 ## Conclusion
 
@@ -118,6 +177,27 @@ at improving already observed outcomes.
 This conclusion applies to this implementation, asset universe and
 evaluation protocol. It does not establish that decision-focused learning
 is ineffective in general.
+
+## Reproduce
+
+Run from the repository root, in this order:
+
+```bash
+pip install -r requirements.txt
+python src/download_data.py
+python src/analyze_data.py
+python src/tune_pto.py
+python src/diagnose_pto.py
+python src/decision_focused.py
+python src/validate_dfl.py
+python src/diagnose_dfl.py
+python src/robustness.py
+python src/dfl_variants.py
+```
+
+The reported results use prices downloaded through November 6, 2026. A new
+download extends the sample and may include revised adjusted prices, so
+figures will not match exactly.
 
 ## Reference
 

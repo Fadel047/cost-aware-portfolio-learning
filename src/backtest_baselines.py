@@ -7,14 +7,13 @@ import matplotlib.pyplot as plt
 from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 
+from portfolio import LOOKBACK, run_orders
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 RESULTS_DIR = ROOT / "results"
 
-LOOKBACK = 756
-COST_BPS = 10
-COST_RATE = COST_BPS / 10000
 TRADING_DAYS = 252
 
 STRATEGIES = [
@@ -96,93 +95,18 @@ def compute_weights(history, strategy):
     raise ValueError(f"Unknown strategy: {strategy}")
 
 
-def run_backtest(returns, strategy):
-    dates = returns.index
-    month_ends = set(
-        returns.groupby(returns.index.to_period("M"))
-        .tail(1)
-        .index
-    )
+def month_end_orders(returns, strategy):
+    # These benchmarks trade at the month-end close, using data up to that close.
+    month_ends = returns.groupby(returns.index.to_period("M")).tail(1).index
+    positions = [LOOKBACK - 1] + [
+        i for i in returns.index.get_indexer(month_ends)
+        if LOOKBACK <= i < len(returns) - 1
+    ]
 
-    first_position = LOOKBACK - 1
-    initial_date = dates[first_position]
-
-    weights = compute_weights(
-        returns.iloc[:LOOKBACK], strategy
-    )
-
-    # Investment at the first backtest close
-    nav = 1 - COST_RATE
-
-    records = [{
-        "Date": initial_date,
-        "net_return": -COST_RATE,
-        "nav": nav,
-        "turnover": 1.0,
-        "cost_rate": COST_RATE,
-    }]
-
-    allocations = [{
-        "Date": initial_date,
-        "Strategy": strategy,
-        **dict(zip(returns.columns, weights)),
-    }]
-
-    for i in range(LOOKBACK, len(returns)):
-        date = dates[i]
-        asset_returns = returns.iloc[i].to_numpy()
-
-        # Today's return uses yesterday's post-trade weights
-        gross_return = float(weights @ asset_returns)
-
-        if gross_return <= -1:
-            raise ValueError("Portfolio lost all its value.")
-
-        # Drift in portfolio weights before rebalancing
-        pre_trade = (
-            weights * (1 + asset_returns)
-            / (1 + gross_return)
-        )
-
-        turnover = 0.0
-        cost_rate = 0.0
-        weights = pre_trade
-
-        # Trade at month-end close, using information
-        # available up to and including this close
-        if date in month_ends and i < len(returns) - 1:
-            history = returns.iloc[i - LOOKBACK + 1:i + 1]
-
-            target = compute_weights(history, strategy)
-
-            turnover = float(np.abs(target - pre_trade).sum())
-            cost_rate = COST_RATE * turnover
-            weights = target
-
-            allocations.append({
-                "Date": date,
-                "Strategy": strategy,
-                **dict(zip(returns.columns, weights)),
-            })
-
-        net_return = (
-            (1 + gross_return) * (1 - cost_rate) - 1
-        )
-
-        nav *= 1 + net_return
-
-        records.append({
-            "Date": date,
-            "net_return": net_return,
-            "nav": nav,
-            "turnover": turnover,
-            "cost_rate": cost_rate,
-        })
-
-    performance = pd.DataFrame(records).set_index("Date")
-    allocations = pd.DataFrame(allocations)
-
-    return performance, allocations
+    return {
+        i: compute_weights(returns.iloc[i - LOOKBACK + 1:i + 1], strategy)
+        for i in positions
+    }
 
 
 def compute_metrics(performance):
@@ -232,8 +156,8 @@ def main():
     all_allocations = []
 
     for strategy in STRATEGIES:
-        performance, allocations = run_backtest(
-            returns, strategy
+        performance, allocations = run_orders(
+            returns, month_end_orders(returns, strategy), strategy
         )
 
         nav_results[strategy] = performance["nav"]
